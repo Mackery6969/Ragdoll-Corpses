@@ -92,6 +92,12 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        // Plays through a death in a real client, saves screenshots to run/screenshots and closes the game.
+        clientCheck {
+            client()
+            systemProperty 'ragdoll_corpses.clientCheck', 'true'
+        }
+
         data {
             data()
             // example of overriding the workingDirectory set in configureEach above, uncomment if you want to use it
