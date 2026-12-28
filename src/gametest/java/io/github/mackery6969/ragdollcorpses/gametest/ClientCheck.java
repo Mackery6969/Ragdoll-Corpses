@@ -1,6 +1,5 @@
 package io.github.mackery6969.ragdollcorpses.gametest;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.logging.LogUtils;
 import de.maxhenkel.corpse.entities.CorpseEntity;
 import de.maxhenkel.corpse.gui.CorpseInventoryScreen;
@@ -33,6 +32,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 /**
@@ -43,10 +43,9 @@ import org.slf4j.Logger;
 public final class ClientCheck {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final boolean ENABLED = Boolean.getBoolean("ragdoll_corpses.clientCheck");
-    private static final int TIMEOUT_TICKS = 20 * 60 * 5;
+    private static final int STEP_TIMEOUT_TICKS = 20 * 60;
 
     private static final Queue<Step> STEPS = new ArrayDeque<>();
-    private static int ticks;
     private static int waited;
 
     static {
@@ -64,7 +63,7 @@ public final class ClientCheck {
         step(5, () -> true, () -> mc.player.closeContainer());
         step(5, () -> mc.screen == null, () -> onServer(mc, ClientCheck::ageCorpse));
         step(60, () -> true, () -> screenshot(mc, "3-skeleton"));
-        step(5, () -> true, () -> KeyMapping.click(InputConstants.getKey("key.keyboard.u")));
+        step(5, () -> true, () -> mc.keyboardHandler.keyPress(mc.getWindow().getWindow(), GLFW.GLFW_KEY_U, 0, GLFW.GLFW_PRESS, 0));
         step(20, () -> mc.screen instanceof DeathHistoryScreen, () -> screenshot(mc, "4-death-history"));
         step(20, () -> true, () -> {
             LOGGER.info("Client check passed");
@@ -81,11 +80,11 @@ public final class ClientCheck {
             return;
         }
         Step step = STEPS.element();
-        if (++ticks > TIMEOUT_TICKS) {
+        if (++waited > STEP_TIMEOUT_TICKS) {
             Screen screen = Minecraft.getInstance().screen;
             fail("Timed out with " + STEPS.size() + " steps left on screen " + screen, null);
         }
-        if (++waited < step.delay || !step.ready.getAsBoolean()) {
+        if (waited < step.delay || !step.ready.getAsBoolean()) {
             return;
         }
         STEPS.remove();
