@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.mackery6969.ragdollcorpses.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CorpseEntityMixin"
+  ],
+  "client": [
+    "client.CorpseRendererMixin",
+    "client.RagdollPartRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

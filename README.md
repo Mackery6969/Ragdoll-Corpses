@@ -1,25 +1,34 @@
+# Ragdoll Corpses
 
-Installation information
-=======
+A NeoForge 1.21.1 add-on that joins [Corpse](https://modrinth.com/mod/corpse) and
+[Sable Ragdolls](https://modrinth.com/mod/sable-ragdolls). When you die, your body stays in the world
+as a physics ragdoll that holds your items.
 
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+- Right-click any part of the ragdoll to open the Corpse inventory and take the items back.
+- The ragdoll wears your equipment until somebody takes it.
+- Dying while you are already ragdolled keeps that ragdoll.
+- After a while the ragdoll turns into a skeleton. Corpse's own timer decides when (one hour by default).
+- If the ragdoll is lost, for example in the void, a normal corpse with the items takes its place.
 
-Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
+## Install
 
-If at any point you are missing libraries in your IDE, or you've run into problems you can
-run `gradlew --refresh-dependencies` to refresh the local cache. `gradlew clean` to reset everything 
-{this does not affect your code} and then start the process again.
+Put this mod in the `mods` folder of both the client and the server, together with:
 
-Mapping Names:
-============
-By default, the MDK is configured to use the official mapping names from Mojang for methods and fields 
-in the Minecraft codebase. These names are covered by a specific license. All modders should be aware of this
-license. For the latest license text, refer to the mapping file itself, or the reference copy here:
-https://github.com/NeoForged/NeoForm/blob/main/Mojang.md
+- [Corpse](https://modrinth.com/mod/corpse) for 1.21.1
+- [Sable Ragdolls](https://modrinth.com/mod/sable-ragdolls) 0.8.x
+- [Sable](https://modrinth.com/mod/sable)
 
-Additional Resources: 
-==========
-Community Documentation: https://docs.neoforged.net/  
-NeoForged Discord: https://discord.neoforged.net/
+## Settings
+
+There are no extra settings. Corpse's server config still controls the skeleton timer
+(`corpse.skeleton_time`), who may open a body (`corpse.access`), when empty bodies disappear
+(`corpse.despawn`), and whether equipment is shown (`corpse.show_equipment`).
+
+## Build and test
+
+```
+./gradlew build
+./gradlew runGameTestServer
+```
+
+The second command starts a real server and runs the tests in `src/gametest`.

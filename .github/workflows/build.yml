@@ -21,5 +21,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: List dependency versions
+        run: |
+          for m in corpse sable-ragdolls sable; do echo "== $m"; curl -s "https://api.modrinth.com/v2/project/$m/version?game_versions=%5B%221.21.1%22%5D" | jq -r '.[:8][] | [.version_number, (.loaders|join(",")), .date_published, .id] | @tsv'; done
+
       - name: Build with Gradle
         run: ./gradlew build
+
+      - name: Run game tests
+        run: ./gradlew runGameTestServer
