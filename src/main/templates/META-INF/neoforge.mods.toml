@@ -48,7 +48,7 @@ authors="Mackery"
 description='''
 Your body stays behind as a ragdoll when you die, and it holds your items.
 Right-click it to get them back. Old ragdolls turn into skeletons.
-Needs the Corpse and Sable Ragdolls mods.
+Needs the Corpse and Sable: Ragdoll Corpse mods.
 '''
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.
@@ -96,10 +96,18 @@ config="${mod_id}.mixins.json"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
+    modId="ragdoll_corpse"
+    type="required"
+    # Changes how this mod stores items, so newer minor versions have to be checked first.
+    versionRange="[0.4.0,0.5.0)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
     modId="sable_player_ragdoll"
     type="required"
     # Uses classes outside of the ragdoll API, so newer minor versions have to be checked first.
-    versionRange="[0.8.0,0.9.0)"
+    versionRange="[0.8.1,0.9.0)"
     ordering="AFTER"
     side="BOTH"
 

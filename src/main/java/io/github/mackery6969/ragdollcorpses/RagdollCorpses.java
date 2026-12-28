@@ -6,8 +6,8 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 /**
- * Joins the Corpse mod to Sable Ragdolls. Corpse keeps the items, the access rules and the timers,
- * and a Sable ragdoll becomes the body that players see, push around and open.
+ * Joins Corpse and Sable: Ragdoll Corpse. Corpse keeps the items, the screen, the death history and the
+ * timers, and the ragdoll becomes the body that players see and open.
  */
 @Mod(RagdollCorpses.MODID)
 public final class RagdollCorpses {

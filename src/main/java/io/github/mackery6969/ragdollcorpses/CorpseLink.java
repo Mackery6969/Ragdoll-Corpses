@@ -1,6 +1,7 @@
 package io.github.mackery6969.ragdollcorpses;
 
 import de.maxhenkel.corpse.entities.CorpseEntity;
+import dev.leo.sableplayerragdoll.api.RagdollEquipmentSnapshot;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 import dev.leo.sableplayerragdoll.physics.RagdollRelationships;
@@ -17,11 +18,11 @@ final class CorpseLink {
     private static final int SEARCH_INTERVAL = 10;
 
     final CorpseEntity corpse;
-    /** Null until the ragdoll has been created. */
     @Nullable
     UUID ragdollId;
+    /** Set from the death until the ragdoll has been dressed. */
     @Nullable
-    DeathSnapshot death;
+    RagdollEquipmentSnapshot newAccessories;
     int ticksWithoutRagdoll;
     int knownItemCount = -1;
     @Nullable

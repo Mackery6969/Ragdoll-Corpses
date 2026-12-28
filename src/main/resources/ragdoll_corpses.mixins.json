@@ -4,6 +4,7 @@
   "package": "io.github.mackery6969.ragdollcorpses.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "CorpseDropHandlerMixin",
     "CorpseEntityMixin"
   ],
   "client": [

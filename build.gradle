@@ -140,6 +140,7 @@ configurations {
 
 dependencies {
     implementation "maven.modrinth:corpse:${corpse_version}"
+    implementation "maven.modrinth:sable-ragdoll-corpse:${sable_ragdoll_corpse_version}"
     implementation "maven.modrinth:sable-ragdolls:${sable_ragdolls_version}"
     // Sable's jar already contains these.
     implementation("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}") {

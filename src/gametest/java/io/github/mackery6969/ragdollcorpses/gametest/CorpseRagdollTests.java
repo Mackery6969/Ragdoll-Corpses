@@ -1,7 +1,10 @@
 package io.github.mackery6969.ragdollcorpses.gametest;
 
+import de.maxhenkel.corpse.corelib.death.Death;
+import de.maxhenkel.corpse.corelib.death.DeathManager;
 import de.maxhenkel.corpse.entities.CorpseEntity;
 import de.maxhenkel.corpse.gui.CorpseInventoryContainer;
+import dev.leo.ragdollcorpse.corpse.CorpseSavedData;
 import dev.leo.sableplayerragdoll.api.RagdollAPI;
 import dev.leo.sableplayerragdoll.api.RagdollInteractEvent;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
@@ -37,6 +40,11 @@ public final class CorpseRagdollTests {
             CorpseEntity corpse = corpseOf(helper, player);
             helper.assertTrue(player.getInventory().isEmpty(), "player should have lost the items");
             helper.assertTrue(count(corpse) == 6, "corpse should hold 6 items but holds " + count(corpse));
+            Death history = DeathManager.getDeath(helper.getLevel(), player.getUUID(), corpse.getDeath().getId());
+            helper.assertTrue(history != null && history.getAllItems().stream().mapToInt(ItemStack::getCount).sum() == 6,
+                    "the death history should list the 6 items");
+            var otherInventory = CorpseSavedData.get(helper.getLevel()).getContainer(CorpseRagdolls.ragdollOf(corpse));
+            helper.assertTrue(otherInventory != null && otherInventory.isEmpty(), "Ragdoll Corpse should know the ragdoll but hold no items");
             helper.assertTrue(corpse.isInvisible() && !corpse.isPickable(), "corpse should be hidden behind its ragdoll");
             List<RagdollPartBlockEntity> parts = parts(helper, corpse);
             helper.assertTrue(parts.size() == 6, "expected 6 body parts, found " + parts.size());

@@ -1,9 +1,10 @@
 # Ragdoll Corpses
 
 A NeoForge 1.21.1 add-on that joins [Corpse](https://modrinth.com/mod/corpse) and
-[Sable Ragdolls](https://modrinth.com/mod/sable-ragdolls). When you die, your body stays in the world
-as a physics ragdoll that holds your items.
+[Sable: Ragdoll Corpse](https://modrinth.com/mod/sable-ragdoll-corpse). When you die, your body stays in
+the world as a physics ragdoll, and Corpse looks after your items.
 
+- Press U to see your death history, as in Corpse.
 - Right-click any part of the ragdoll to open the Corpse inventory and take the items back.
 - The ragdoll wears your equipment until somebody takes it.
 - Dying while you are already ragdolled keeps that ragdoll.
@@ -15,7 +16,8 @@ as a physics ragdoll that holds your items.
 Put this mod in the `mods` folder of both the client and the server, together with:
 
 - [Corpse](https://modrinth.com/mod/corpse) for 1.21.1
-- [Sable Ragdolls](https://modrinth.com/mod/sable-ragdolls) 0.8.x
+- [Sable: Ragdoll Corpse](https://modrinth.com/mod/sable-ragdoll-corpse) 0.4.x
+- [Sable Ragdolls](https://modrinth.com/mod/sable-ragdolls) 0.8.1 or a later 0.8.x
 - [Sable](https://modrinth.com/mod/sable)
 
 ## Settings
@@ -23,6 +25,10 @@ Put this mod in the `mods` folder of both the client and the server, together wi
 There are no extra settings. Corpse's server config still controls the skeleton timer
 (`corpse.skeleton_time`), who may open a body (`corpse.access`), when empty bodies disappear
 (`corpse.despawn`), and whether equipment is shown (`corpse.show_equipment`).
+
+Leave `corpseLifetimeMinutes` in the config of Sable: Ragdoll Corpse at 0. Any other value removes only
+the ragdoll, and a normal corpse with the items takes its place. Its `/ragdollcorpse` commands don't see
+the items either, because Corpse has them.
 
 ## Build and test
 

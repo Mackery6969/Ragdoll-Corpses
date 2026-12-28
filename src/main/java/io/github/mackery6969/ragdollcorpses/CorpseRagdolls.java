@@ -1,11 +1,11 @@
 package io.github.mackery6969.ragdollcorpses;
 
-import com.mojang.authlib.GameProfile;
 import de.maxhenkel.corpse.Main;
 import de.maxhenkel.corpse.entities.CorpseEntity;
-import dev.leo.sableplayerragdoll.api.PlayerlessDespawnRule;
-import dev.leo.sableplayerragdoll.api.PlayerlessRagdollSession;
+import dev.leo.ragdollcorpse.corpse.CorpseDeathHandler;
+import dev.leo.ragdollcorpse.corpse.CorpseSavedData;
 import dev.leo.sableplayerragdoll.api.RagdollAPI;
+import dev.leo.sableplayerragdoll.api.RagdollEquipmentScope;
 import dev.leo.sableplayerragdoll.api.RagdollEquipmentSnapshot;
 import dev.leo.sableplayerragdoll.api.RagdollInteractEvent;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +27,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -41,10 +41,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Keeps every player corpse and its ragdoll together.
+ * Keeps every player corpse and its ragdoll together. Sable: Ragdoll Corpse creates the ragdoll, and Corpse
+ * creates the corpse.
  *
  * <p>The corpse entity stays the only owner of the items. While its ragdoll is loaded, the corpse is
- * invisible and follows the torso. If the ragdoll can't be created or goes missing, the corpse turns
+ * invisible and follows the torso. If there is no ragdoll or it goes missing, the corpse turns
  * back into a normal one, so the items can always be reached.
  */
 public final class CorpseRagdolls {
@@ -57,21 +58,22 @@ public final class CorpseRagdolls {
     private static final double TORSO_HALF_THICKNESS = 0.125;
 
     private static final Map<UUID, CorpseLink> LINKS = new HashMap<>();
-    private static final Map<UUID, DeathSnapshot> DEATHS = new HashMap<>();
+    private static final Map<UUID, PendingDeath> DEATHS = new HashMap<>();
     private static final Map<UUID, Integer> ORPHAN_SCANS = new HashMap<>();
 
     private CorpseRagdolls() {
     }
 
     static void register(IEventBus bus) {
-        // Must run before Sable Ragdolls and Corpse handle the death.
-        bus.addListener(EventPriority.HIGHEST, CorpseRagdolls::onLivingDeath);
+        // Must run after Sable: Ragdoll Corpse creates the ragdoll, and before the player loses the items.
+        bus.addListener(EventPriority.LOW, CorpseRagdolls::onLivingDeath);
         bus.addListener(CorpseRagdolls::onEntityJoin);
         bus.addListener(CorpseRagdolls::onEntityLeave);
         bus.addListener(CorpseRagdolls::onEntityTick);
         bus.addListener(CorpseRagdolls::onLevelTick);
         bus.addListener(CorpseRagdolls::onServerTick);
-        bus.addListener(CorpseRagdolls::onRagdollInteract);
+        // Must run before Sable: Ragdoll Corpse opens its own screen.
+        bus.addListener(EventPriority.HIGHEST, CorpseRagdolls::onRagdollInteract);
         bus.addListener(CorpseRagdolls::onServerStopped);
     }
 
@@ -83,9 +85,32 @@ public final class CorpseRagdolls {
     }
 
     private static void onLivingDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            DEATHS.put(player.getUUID(), DeathSnapshot.capture(player, event.getSource()));
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
         }
+        UUID ragdollId = CorpseDeathHandler.peekPendingCorpse(player.getUUID());
+        if (ragdollId != null) {
+            DEATHS.put(player.getUUID(), new PendingDeath(ragdollId,
+                    RagdollAPI.captureEquipment(player, RagdollEquipmentScope.OPTIONAL_MODS)));
+        }
+    }
+
+    /**
+     * Registers the dead player's ragdoll with Sable: Ragdoll Corpse without any items, so that its recovery
+     * compass and cleanup keep working. Returns false if Corpse won't create a corpse for this death.
+     */
+    public static boolean registerEmptyRagdoll(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        if (level.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
+            return false;
+        }
+        UUID ragdollId = CorpseDeathHandler.takePendingCorpse(player.getUUID());
+        if (ragdollId == null) {
+            return false;
+        }
+        CorpseSavedData.get(level).store(ragdollId, List.of(), List.of(), player.getGameProfile().getName(),
+                player.getUUID(), player.blockPosition(), CorpseDeathHandler.takePendingEquipment(player.getUUID()));
+        return true;
     }
 
     private static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -94,15 +119,19 @@ public final class CorpseRagdolls {
         }
         CorpseLink link = new CorpseLink(corpse);
         UUID saved = CorpseLink.savedRagdoll(corpse);
+        PendingDeath death = corpse.getCorpseUUID().map(DEATHS::remove).orElse(null);
         if (saved != null) {
             link.ragdollId = saved;
+        } else if (death != null) {
+            link.attach(death.ragdollId());
+            link.newAccessories = death.accessories();
         } else {
-            boolean cameFromOtherDimension = CorpseLink.hasSavedLink(corpse);
-            DeathSnapshot death = corpse.getCorpseUUID().map(DEATHS::remove).orElse(null);
-            if (death == null && !cameFromOtherDimension) {
-                return; // Summoned, or older than this mod: leave it to Corpse.
+            if (CorpseLink.hasSavedLink(corpse)) {
+                // Moved here from another dimension, where the ragdoll was removed.
+                link.detach();
+                show(corpse);
             }
-            link.death = death;
+            return;
         }
         LINKS.put(corpse.getUUID(), link);
         hide(corpse);
@@ -120,8 +149,13 @@ public final class CorpseRagdolls {
         Entity.RemovalReason reason = corpse.getRemovalReason();
         boolean gone = reason != null && (reason.shouldDestroy() || reason == Entity.RemovalReason.CHANGED_DIMENSION);
         if (gone && link.ragdollId != null) {
-            RagdollAPI.remove(level, link.ragdollId);
+            removeRagdoll(level, link.ragdollId);
         }
+    }
+
+    private static void removeRagdoll(ServerLevel level, UUID ragdollId) {
+        CorpseSavedData.get(level).releaseCorpseNow(ragdollId, level);
+        RagdollAPI.remove(level, ragdollId);
     }
 
     private static void onEntityTick(EntityTickEvent.Post event) {
@@ -140,11 +174,6 @@ public final class CorpseRagdolls {
 
     private static void tickLink(ServerLevel level, CorpseLink link) {
         CorpseEntity corpse = link.corpse;
-        if (link.ragdollId == null && !createRagdoll(level, link)) {
-            unlink(link);
-            return;
-        }
-
         RagdollPartBlockEntity torso = link.torso(level);
         if (torso == null) {
             if (++link.ticksWithoutRagdoll == MISSING_GRACE_TICKS) {
@@ -156,53 +185,24 @@ public final class CorpseRagdolls {
 
         Vec3 position = worldPosition(level, torso);
         if (isInVoid(level, position.y)) {
-            RagdollAPI.remove(level, link.ragdollId);
+            removeRagdoll(level, link.ragdollId);
             corpse.setPos(position.x, level.getMinBuildHeight(), position.z);
             unlink(link);
             return;
         }
         hide(corpse);
+        corpse.setPortalCooldown(); // The ragdoll can't follow the corpse through a portal.
         corpse.setDeltaMovement(Vec3.ZERO);
         corpse.setPos(position.x, position.y - TORSO_HALF_THICKNESS, position.z);
 
+        if (link.newAccessories != null) {
+            // Without items in its own inventory, Sable: Ragdoll Corpse undressed the ragdoll.
+            applyEquipment(level, link, vanillaEquipment(corpse).merge(link.newAccessories));
+            link.newAccessories = null;
+        }
         if (corpse.tickCount % REFRESH_INTERVAL == 0) {
             refreshAppearance(level, link, torso);
         }
-    }
-
-    private static boolean createRagdoll(ServerLevel level, CorpseLink link) {
-        CorpseEntity corpse = link.corpse;
-        DeathSnapshot death = link.death;
-        link.death = null;
-        UUID ragdoll = death == null ? null : death.ragdollId();
-        if (ragdoll == null) {
-            if (isInVoid(level, corpse.getY() - 1.0)) {
-                return false;
-            }
-            Vec3 velocity = death == null ? Vec3.ZERO : death.velocity();
-            PlayerlessRagdollSession session = RagdollAPI.spawnPlayerless(
-                    level, corpse.position(), corpse.getYRot(), profile(level, corpse), velocity, PlayerlessDespawnRule.never());
-            if (session == null) {
-                RagdollCorpses.LOGGER.warn("No ragdoll could be created for the corpse of {}, keeping the normal corpse", corpse.getCorpseName());
-                return false;
-            }
-            ragdoll = session.id();
-        }
-        link.attach(ragdoll);
-        RagdollAPI.setCorpse(level, ragdoll, true);
-        RagdollEquipmentSnapshot worn = vanillaEquipment(corpse);
-        if (death != null) {
-            worn = worn.merge(death.accessories());
-        }
-        applyEquipment(level, link, worn);
-        return true;
-    }
-
-    private static GameProfile profile(ServerLevel level, CorpseEntity corpse) {
-        UUID id = corpse.getCorpseUUID().orElse(Util.NIL_UUID);
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-        // The online player's profile has the skin textures, so clients don't have to look them up.
-        return player != null ? player.getGameProfile() : new GameProfile(id, corpse.getCorpseName());
     }
 
     private static RagdollEquipmentSnapshot vanillaEquipment(CorpseEntity corpse) {
@@ -296,19 +296,13 @@ public final class CorpseRagdolls {
                 ORPHAN_SCANS.remove(ragdollId);
             } else if (ORPHAN_SCANS.merge(ragdollId, 1, Integer::sum) >= ORPHAN_SCANS_BEFORE_REMOVAL) {
                 ORPHAN_SCANS.remove(ragdollId);
-                RagdollAPI.remove(level, ragdollId);
+                removeRagdoll(level, ragdollId);
             }
         }
     }
 
     private static void onServerTick(ServerTickEvent.Post event) {
-        // The corpse appears while the death is handled. Anything left here had no corpse: keepInventory
-        // is on, or another mod cancelled the death.
-        for (DeathSnapshot death : DEATHS.values()) {
-            if (death.ragdollId() != null) {
-                RagdollAPI.remove(death.level(), death.ragdollId());
-            }
-        }
+        // The corpse appears while the death is handled, so these deaths had none.
         DEATHS.clear();
     }
 
@@ -340,5 +334,11 @@ public final class CorpseRagdolls {
     private static void show(CorpseEntity corpse) {
         corpse.setInvisible(false);
         corpse.setNoGravity(false);
+    }
+
+    /**
+     * @param accessories Curios and Accessories items, which are already gone when the corpse appears
+     */
+    private record PendingDeath(UUID ragdollId, RagdollEquipmentSnapshot accessories) {
     }
 }
