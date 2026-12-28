@@ -1,6 +1,7 @@
 package io.github.mackery6969.ragdollcorpses.gametest;
 
 import com.mojang.logging.LogUtils;
+import de.maxhenkel.corpse.corelib.death.DeathManager;
 import de.maxhenkel.corpse.entities.CorpseEntity;
 import de.maxhenkel.corpse.gui.CorpseInventoryScreen;
 import de.maxhenkel.corpse.gui.DeathHistoryScreen;
@@ -133,7 +134,7 @@ public final class ClientCheck {
 
     private static void equipAndKill(ServerPlayer player) {
         player.serverLevel().setDayTime(6000);
-        player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
         player.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
         player.getInventory().add(new ItemStack(Items.DIAMOND, 5));
         player.hurt(player.damageSources().genericKill(), Float.MAX_VALUE);
@@ -146,11 +147,13 @@ public final class ClientCheck {
 
     private static void lookAtCorpse(ServerPlayer player) {
         CorpseEntity corpse = corpse(player);
-        player.teleportTo(player.serverLevel(), corpse.getX(), corpse.getY() + 0.2, corpse.getZ() + 2.0, 180.0F, 38.0F);
+        player.teleportTo(player.serverLevel(), corpse.getX() + 1.8, corpse.getY() + 0.1, corpse.getZ(), 90.0F, 42.0F);
     }
 
     private static void ageCorpse(ServerPlayer player) {
         CorpseEntity corpse = corpse(player);
+        LOGGER.info("Client check equipment: corpse {}, history {}", corpse.getEquipment(),
+                DeathManager.getDeath(player.serverLevel(), player.getUUID(), corpse.getDeath().getId()).getEquipment());
         CompoundTag tag = corpse.saveWithoutId(new CompoundTag());
         tag.putInt("Age", 20 * 60 * 60);
         corpse.load(tag);
