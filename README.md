@@ -35,6 +35,9 @@ the items either, because Corpse has them.
 ```
 ./gradlew build
 ./gradlew runGameTestServer
+./gradlew runClientCheck
 ```
 
-The second command starts a real server and runs the tests in `src/gametest`.
+The second command starts a real server and runs the tests in `src/gametest`. The third plays through a death in
+a real client and saves pictures to `run/screenshots`. GitHub runs all three on every push and keeps the mod's jar
+and the pictures with the run.
