@@ -1,5 +1,6 @@
 package io.github.mackery6969.ragdollcorpses.gametest;
 
+import com.mojang.authlib.GameProfile;
 import de.maxhenkel.corpse.corelib.death.Death;
 import de.maxhenkel.corpse.corelib.death.DeathManager;
 import de.maxhenkel.corpse.entities.CorpseEntity;
@@ -14,19 +15,26 @@ import dev.ryanhcode.sable.Sable;
 import io.github.mackery6969.ragdollcorpses.CorpseRagdolls;
 import io.github.mackery6969.ragdollcorpses.RagdollCorpses;
 import io.github.mackery6969.ragdollcorpses.RagdollMarks;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 @GameTestHolder(RagdollCorpses.MODID)
 @PrefixGameTestTemplate(false)
@@ -63,7 +71,7 @@ public final class CorpseRagdollTests {
         ServerPlayer player = killPlayer(helper);
         helper.runAfterDelay(SETTLE_TICKS, () -> {
             CorpseEntity corpse = corpseOf(helper, player);
-            ServerPlayer looter = helper.makeMockServerPlayerInLevel();
+            ServerPlayer looter = joinPlayer(helper);
             looter.moveTo(corpse.position());
             UUID ragdoll = CorpseRagdolls.ragdollOf(corpse);
             RagdollInteractEvent event = NeoForge.EVENT_BUS.post(
@@ -148,8 +156,22 @@ public final class CorpseRagdollTests {
         });
     }
 
+    // Unlike the vanilla mock player, this one accepts the packets of other mods and is in survival mode.
+    private static ServerPlayer joinPlayer(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(id, "t" + id.toString().substring(0, 8)), false);
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = new ServerPlayer(server, helper.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        NetworkRegistry.configureMockConnection(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
+    }
+
     private static ServerPlayer spawnPlayer(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = joinPlayer(helper);
         Vec3 position = helper.absoluteVec(new Vec3(4.5, 1.0, 4.5));
         player.moveTo(position.x, position.y, position.z, 0.0F, 0.0F);
         player.getInventory().add(new ItemStack(Items.DIAMOND, 5));
@@ -163,7 +185,6 @@ public final class CorpseRagdollTests {
         return player;
     }
 
-    // Mock players share one profile, so the corpse is found by its place.
     private static CorpseEntity corpseOf(GameTestHelper helper, ServerPlayer player) {
         List<CorpseEntity> corpses = helper.getLevel().getEntitiesOfClass(CorpseEntity.class, helper.getBounds().inflate(2.0));
         helper.assertTrue(corpses.size() == 1, "expected one corpse, found " + corpses.size());
