@@ -1,13 +1,18 @@
 package io.github.mackery6969.ragdollcorpses.gametest;
 
 import com.mojang.logging.LogUtils;
-import de.maxhenkel.corpse.corelib.death.DeathManager;
 import de.maxhenkel.corpse.entities.CorpseEntity;
 import de.maxhenkel.corpse.gui.CorpseInventoryScreen;
 import de.maxhenkel.corpse.gui.DeathHistoryScreen;
+import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
+import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
+import io.github.mackery6969.ragdollcorpses.CorpseRagdolls;
 import io.github.mackery6969.ragdollcorpses.RagdollCorpses;
+import io.github.mackery6969.ragdollcorpses.RagdollMarks;
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Queue;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
@@ -48,6 +53,7 @@ public final class ClientCheck {
 
     private static final Queue<Step> STEPS = new ArrayDeque<>();
     private static int waited;
+    private static String worldId;
 
     static {
         Minecraft mc = Minecraft.getInstance();
@@ -64,8 +70,17 @@ public final class ClientCheck {
         step(5, () -> true, () -> mc.player.closeContainer());
         step(5, () -> mc.screen == null, () -> onServer(mc, ClientCheck::ageCorpse));
         step(60, () -> true, () -> screenshot(mc, "3-skeleton"));
+        step(5, () -> true, () -> {
+            mc.level.disconnect();
+            mc.disconnect(new TitleScreen());
+        });
+        step(20, () -> mc.screen instanceof TitleScreen, () -> mc.createWorldOpenFlows().openWorld(worldId, () -> fail("The world did not open", null)));
+        step(160, () -> mc.player != null && mc.screen == null, () -> onServer(mc, ClientCheck::checkReloadedCorpse));
+        step(5, () -> true, () -> screenshot(mc, "4-after-reload"));
+        step(5, () -> true, () -> KeyMapping.click(mc.options.keyUse.getKey()));
+        step(20, () -> mc.screen instanceof CorpseInventoryScreen, () -> mc.player.closeContainer());
         step(5, () -> true, () -> mc.keyboardHandler.keyPress(mc.getWindow().getWindow(), GLFW.GLFW_KEY_U, 0, GLFW.GLFW_PRESS, 0));
-        step(20, () -> mc.screen instanceof DeathHistoryScreen, () -> screenshot(mc, "4-death-history"));
+        step(20, () -> mc.screen instanceof DeathHistoryScreen, () -> screenshot(mc, "5-death-history"));
         step(20, () -> true, () -> {
             LOGGER.info("Client check passed");
             mc.stop();
@@ -125,7 +140,8 @@ public final class ClientCheck {
         rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
         LevelSettings settings = new LevelSettings("client-check", GameType.SURVIVAL, false, Difficulty.PEACEFUL,
                 true, rules, WorldDataConfiguration.DEFAULT);
-        mc.createWorldOpenFlows().createFreshLevel("client-check-" + System.currentTimeMillis(), settings,
+        worldId = "client-check-" + System.currentTimeMillis();
+        mc.createWorldOpenFlows().createFreshLevel(worldId, settings,
                 new WorldOptions(0L, false, false),
                 registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
                         .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
@@ -152,11 +168,22 @@ public final class ClientCheck {
 
     private static void ageCorpse(ServerPlayer player) {
         CorpseEntity corpse = corpse(player);
-        LOGGER.info("Client check equipment: corpse {}, history {}", corpse.getEquipment(),
-                DeathManager.getDeath(player.serverLevel(), player.getUUID(), corpse.getDeath().getId()).getEquipment());
         CompoundTag tag = corpse.saveWithoutId(new CompoundTag());
         tag.putInt("Age", 20 * 60 * 60);
         corpse.load(tag);
+    }
+
+    private static void checkReloadedCorpse(ServerPlayer player) {
+        CorpseEntity corpse = corpse(player);
+        UUID ragdoll = CorpseRagdolls.ragdollOf(corpse);
+        List<RagdollPartBlockEntity> parts = RagdollBlockOwnership.loadedBlocks(player.serverLevel()).stream()
+                .filter(RagdollPartBlockEntity.class::isInstance).map(RagdollPartBlockEntity.class::cast)
+                .filter(part -> part.ragdollIdentity().owner().equals(ragdoll)).toList();
+        int items = corpse.getDeath().getAllItems().stream().mapToInt(ItemStack::getCount).sum();
+        if (parts.size() != 6 || !parts.stream().allMatch(RagdollMarks::isSkeleton) || !corpse.isInvisible() || items != 7) {
+            throw new IllegalStateException("After reopening the world: ragdoll " + ragdoll + ", " + parts.size() + " parts, "
+                    + items + " items, hidden " + corpse.isInvisible());
+        }
     }
 
     private static void screenshot(Minecraft mc, String name) {
